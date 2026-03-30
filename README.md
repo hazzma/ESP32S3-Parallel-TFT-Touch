@@ -1,41 +1,63 @@
-# TFT_eSPI 3.5" ILI9488 Parallel 8-bit Touchscreen for ESP32-S3
+# TFT_eSPI 3.5" (ILI9488) Parallel 8-bit Touchscreen for ESP32-S3
+> **Library Version** - Clean, Module-based implementation.
 
-A high-performance implementation for 3.5" TFT Parallel (8-bit) displays with **shared resistive touch pins** on the ESP32-S3. This project uses the `TFT_eSPI` (Bodmer) library with manual port pin restoration to allow both display driving and touch sensing on the same data/control bus.
+This project provides a specialized library **`S3_Parallel_Touch`** to handle resistive touchscreens on ESP32-S3 that share pins with the parallel 8-bit display bus.
 
-## 🚀 Features
-- **Parallel 8-bit Bus**: High speed rendering using ESP32-S3 LCD peripheral optimization.
-- **Shared Pin Touch**: Custom implementation to switch between display writes and analog touch sensing.
-- **10-bit ADC Calibration**: Calibrated to match standard Arduino Uno touch sensitivity values for easier migration.
+## 🚀 Key Innovation: Pin Restoration
+On the ESP32-S3, high-speed parallel displays (like ILI9488) use the LCD peripheral which takes control of the pins. Reading resistive touch requires `analogRead`, which usually crashes the display bus. 
 
-## 🛠 Hardware Configuration (ESP32-S3)
+This library solves this by:
+1. Temporarily halting the display bus activity.
+2. Reading touch coordinates using 10-bit ADC scaling.
+3. **Restoring** pin modes (Digital Output) high before returning, ensuring the display continues to function without artifacts or crashes.
 
-### Display Bus
-| TFT Pin | ESP32-S3 GPIO | Note |
+## 🛠 Hardware Mapping (Shared Pins)
+
+| Function | ESP32-S3 GPIO | Note |
 | :--- | :--- | :--- |
-| **WR** | 15 | LCD Write Strobe |
-| **RD** | 14 | LCD Read Strobe |
-| **RS/DC**| 16 | Data/Command Register Select |
-| **CS** | 17 | Chip Select |
-| **RST** | 48 | Hardware Reset |
-| **D0 - D7** | 1 - 8 | 8-bit Data Bus |
+| **XP** | 7 | Shared with **D6** |
+| **XM** | 16 | Shared with **RS/DC** |
+| **YP** | 15 | Shared with **WR** |
+| **YM** | 8 | Shared with **D7** |
 
-### Touchscreen (Multiplexed)
-Based on your resistive touch foil layout, the pins are shared as follows:
-- **XP** (X-Plus) -> **GPIO 7** (D6)
-- **XM** (X-Minus) -> **GPIO 16** (RS/DC)
-- **YP** (Y-Plus) -> **GPIO 15** (WR)
-- **YM** (Y-Minus) -> **GPIO 8** (D7)
+## 📦 How to Install
+Simply copy the folder `lib/S3_Parallel_Touch` into your project's `lib` directory.
 
-## 📦 Dependencies
-- `bodmer/TFT_eSPI`
-- `adafruit/Adafruit TouchScreen`
+## 💻 Usage Example
 
-## ⚙️ Calibration Values
 ```cpp
-const int TS_MINX = 120, TS_MAXX = 950;
-const int TS_MINY = 140, TS_MAXY = 940;
-```
-*Note: ADC is set to 10-bit mode (`analogReadResolution(10)`) for compatibility.*
+#include <S3_Parallel_Touch.h>
 
-## 📝 License
-MIT
+// Initialize Touch on Pins: XP, YP, XM, YM
+S3_Parallel_Touch touch(7, 15, 16, 8);
+
+void setup() {
+  tft.init();
+  tft.setRotation(1); // Landscape
+  
+  // Begin touch with screen dimensions
+  touch.begin(tft.width(), tft.height());
+}
+
+void loop() {
+  int x, y;
+  // Use getXY(x,y) to get mapped coordinates automatically
+  if (touch.getXY(x, y)) {
+    Serial.printf("Touch at X: %d, Y: %d\n", x, y);
+    tft.fillCircle(x, y, 2, TFT_YELLOW);
+  }
+}
+```
+
+## ⚙️ Dependencies
+- `bodmer/TFT_eSPI`
+- `adafruit/Adafruit TouchScreen` (Used as low-level ADC driver)
+
+## 🎯 Calibration
+Current calibration set for 3.5" ILI9488 Landscape:
+- `TS_MINX = 120, TS_MAXX = 950`
+- `TS_MINY = 140, TS_MAXY = 940`
+ADC is locked to **10-bit** for compatibility with Arduino Uno reference values.
+
+---
+*Created by Antigravity System (2026)*
