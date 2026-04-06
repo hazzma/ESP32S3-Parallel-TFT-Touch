@@ -3,40 +3,41 @@
 
 #include <Arduino.h>
 #include <TouchScreen.h>
-#include <TFT_eSPI.h>
+
+/**
+ * S3_Parallel_Touch - Library for 8-bit Parallel Resistive Touch on ESP32-S3
+ * 
+ * Specifically designed for displays that share pins between the 8-bit parallel bus
+ * and the resistive touch panel (XP, YP, XM, YM).
+ */
 
 struct TouchPoint {
     int x;
     int y;
-    int p; // Pressure
+    int pressure;
+    bool pressed;
 };
 
-class S3_Parallel_Touch {
+class S3ParallelTouch {
 public:
-    // Constructor dengan mapping pin shared
-    S3_Parallel_Touch(uint8_t xp, uint8_t yp, uint8_t xm, uint8_t ym, uint16_t rx = 300);
+    S3ParallelTouch(uint8_t xp, uint8_t yp, uint8_t xm, uint8_t ym, uint16_t rx = 300);
 
-    // Inisialisasi: Atur resolusi ADC dan mode Pin awal
-    void begin(uint16_t screenWidth, uint16_t screenHeight);
+    void begin(int minX = 120, int maxX = 950, int minY = 140, int maxY = 940);
+    
+    // Reads the touch point and automatically restores pin modes for the display bus
+    TouchPoint getPoint(uint16_t screenWidth, uint16_t screenHeight, uint8_t rotation = 1);
 
-    // Setup Kalibrasi (Default menggunakan nilai MasterTouch Anda)
-    void setCalibration(int minX, int maxX, int minY, int maxY);
-
-    // Membaca sentuhan secara aman (Otomatis Restore Bus Display)
-    bool getXY(int &pixel_x, int &pixel_y);
-
-    // Mendapatkan object TouchPoint lengkap
-    TouchPoint getPoint();
+    // Raw pressure reading
+    int getPressure();
 
 private:
     TouchScreen _ts;
     uint8_t _xp, _yp, _xm, _ym;
-    uint16_t _width, _height;
-    
-    int _minX = 120, _maxX = 950;
-    int _minY = 140, _maxY = 940;
-    
-    void restorePins();
+    int _minX, _maxX, _minY, _maxY;
+    int _minPressure = 10;
+    int _maxPressure = 1000;
+
+    void restoreBusPins();
 };
 
 #endif

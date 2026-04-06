@@ -1,65 +1,56 @@
 #include "S3_Parallel_Touch.h"
 
-S3_Parallel_Touch::S3_Parallel_Touch(uint8_t xp, uint8_t yp, uint8_t xm, uint8_t ym, uint16_t rx)
+S3ParallelTouch::S3ParallelTouch(uint8_t xp, uint8_t yp, uint8_t xm, uint8_t ym, uint16_t rx)
     : _ts(xp, yp, xm, ym, rx), _xp(xp), _yp(yp), _xm(xm), _ym(ym) {
 }
 
-void S3_Parallel_Touch::begin(uint16_t screenWidth, uint16_t screenHeight) {
-    _width = screenWidth;
-    _height = screenHeight;
-
-    // Paksa mode ADC 10-bit agar akurasi sama dengan Arduino Uno
-    analogReadResolution(10);
-    
-    // Inisialisasi awal Pin mode display agar bus siap
-    restorePins();
-}
-
-void S3_Parallel_Touch::setCalibration(int minX, int maxX, int minY, int maxY) {
+void S3ParallelTouch::begin(int minX, int maxX, int minY, int maxY) {
     _minX = minX;
     _maxX = maxX;
     _minY = minY;
     _maxY = maxY;
+    
+    // Default ADC resolution for ESP32S3 is 12-bit, but many calibrations use 10-bit.
+    // It's recommended to call analogReadResolution(10) in your setup() for compatibility.
 }
 
-bool S3_Parallel_Touch::getXY(int &pixel_x, int &pixel_y) {
+TouchPoint S3ParallelTouch::getPoint(uint16_t screenWidth, uint16_t screenHeight, uint8_t rotation) {
     TSPoint p = _ts.getPoint();
     
-    // KRUSIAL: Restore pin agar layar tidak "Hancur" (Shared data pins)
-    restorePins();
+    // Restore bus pins so the display can receive data again
+    restoreBusPins();
 
-    // Pressure threshold
-    if (p.z > 10 && p.z < 1000) {
-        
-        // Logika Landscape (Swap XY + Invert X)
-        pixel_x = map(p.y, _minY, _maxY, _width, 0); 
-        pixel_y = map(p.x, _minX, _maxX, 0, _height);
-        
-        return true;
-    }
-    
-    pixel_x = -1;
-    pixel_y = -1;
-    return false;
-}
+    TouchPoint tp;
+    tp.pressure = p.z;
+    tp.pressed = (p.z > _minPressure && p.z < _maxPressure);
 
-TouchPoint S3_Parallel_Touch::getPoint() {
-    TSPoint p = _ts.getPoint();
-    restorePins();
-    
-    int tx, ty;
-    if (p.z > 10 && p.z < 1000) {
-        tx = map(p.y, _minY, _maxY, _width, 0); 
-        ty = map(p.x, _minX, _maxX, 0, _height);
+    if (tp.pressed) {
+        // Logika Mapping dari versi yang berhasil sebelumnya:
+        // Swap XY: X pakai p.y, Y pakai p.x
+        // Landscape (Rotation 1/3)
+        if (rotation == 1 || rotation == 3) {
+            tp.x = map(p.y, _minY, _maxY, screenWidth, 0); 
+            tp.y = map(p.x, _minX, _maxX, 0, screenHeight);
+        } else { // Portrait
+            tp.x = map(p.x, _minX, _maxX, 0, screenWidth);
+            tp.y = map(p.y, _minY, _maxY, 0, screenHeight);
+        }
     } else {
-        tx = -1; ty = -1;
+        tp.x = -1;
+        tp.y = -1;
     }
-    
-    return {tx, ty, (int)p.z};
+
+    return tp;
 }
 
-void S3_Parallel_Touch::restorePins() {
-    // Mode Pin Display (Menjamin pin kembali ke mode digital output tinggi)
+int S3ParallelTouch::getPressure() {
+    TSPoint p = _ts.getPoint();
+    restoreBusPins();
+    return p.z;
+}
+
+void S3ParallelTouch::restoreBusPins() {
+    // These pins are essential for the display bus to resume operation
     pinMode(_xm, OUTPUT);
     digitalWrite(_xm, HIGH);
     pinMode(_yp, OUTPUT);
